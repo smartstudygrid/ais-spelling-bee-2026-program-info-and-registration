@@ -1411,7 +1411,12 @@
         <div id="teacherAccountsPanel" class="p-4 rounded-2xl bg-navy-950 border border-slate-800 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold text-gold-400 flex items-center gap-1.5"><i data-lucide="users" class="w-4 h-4"></i> Teacher Accounts</span>
-            <button type="button" onclick="loadTeachers()" class="px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-300 hover:text-white text-[11px] font-bold border border-slate-700">Refresh</button>
+            <div class="flex items-center gap-2">
+              <a href="https://docs.google.com/spreadsheets/d/1ogTA5lluf9vWzNC2csf7ZB-Qwj7fy9d5V_jklbe0toU/edit?gid=1878030987#gid=1878030987" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[11px] font-bold border border-emerald-500/30">
+                <i data-lucide="table-2" class="w-3.5 h-3.5"></i> Open Sheet
+              </a>
+              <button type="button" onclick="loadTeachers()" class="px-3 py-1.5 rounded-lg bg-navy-800 hover:bg-navy-700 text-slate-300 hover:text-white text-[11px] font-bold border border-slate-700">Refresh</button>
+            </div>
           </div>
 
           <p id="teacherAdminMsg" class="hidden text-xs font-semibold"></p>
