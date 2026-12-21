@@ -1893,6 +1893,7 @@ function json_(obj) {
     function adminLogout() {
       isAdminUnlocked = false;
       adminPass = null;
+      try { sessionStorage.removeItem('ais_pw_cache'); } catch (e) {}
       try { sessionStorage.removeItem('ais_admin_session'); } catch (e) {}
       document.getElementById('scriptModal').classList.add('hidden');
       showToast('Logged Out', 'Admin session ended.', '🔒');
@@ -2086,7 +2087,12 @@ function json_(obj) {
             clearTimeout(timer); deleteTeacher(t.username);
           }
         };
-        actions.append(edit, del);
+        const wa = document.createElement('button');
+        wa.type = 'button';
+        wa.className = 'flex-1 sm:flex-none px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-[11px] font-bold border border-emerald-500/30';
+        wa.textContent = '💬 WhatsApp';
+        wa.onclick = () => shareTeacher(t);
+        actions.append(wa, edit, del);
         row.append(info, actions);
         box.appendChild(row);
       });
@@ -2148,7 +2154,7 @@ function json_(obj) {
         });
         if (r.status === 'success') {
           const wasEdit = !!tmEditing;
-          if (password) showShareCard({ fullName, username, password });
+          if (password) { pwCacheSet(username, password); showShareCard({ fullName, username, password }); }
           cancelTeacherEdit();
           await loadTeachers();
           tmMsg(wasEdit ? 'Teacher updated.' : 'Teacher added.', true);
@@ -2494,6 +2500,22 @@ function json_(obj) {
       card.classList.remove('hidden');
       lucide.createIcons();
       card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    // Passwords typed in this admin session are kept only for this browser tab (never saved to the sheet in readable form)
+    function pwCacheGet(u) { try { return (JSON.parse(sessionStorage.getItem('ais_pw_cache') || '{}'))[String(u).toLowerCase()] || ''; } catch (e) { return ''; } }
+    function pwCacheSet(u, pw) {
+      try { const m = JSON.parse(sessionStorage.getItem('ais_pw_cache') || '{}'); m[String(u).toLowerCase()] = pw; sessionStorage.setItem('ais_pw_cache', JSON.stringify(m)); } catch (e) {}
+    }
+    function shareTeacher(t) {
+      const pw = pwCacheGet(t.username);
+      if (pw) {
+        showShareCard({ fullName: t.fullName, username: t.username, password: pw });
+        copyShareMessage();
+      } else {
+        startTeacherEdit(t);
+        tmMsg('The password for ' + t.username + ' is stored encrypted and cannot be read. Type a new password below, then tap Save changes. The WhatsApp message will appear ready to copy.', true);
+        setTimeout(() => document.getElementById('tmPassword').focus(), 400);
+      }
     }
     function shareFromForm() {
       const username = document.getElementById('tmUsername').value.trim();
