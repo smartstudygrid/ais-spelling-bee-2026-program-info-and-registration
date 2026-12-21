@@ -1478,6 +1478,20 @@
           <p id="teacherAdminMsg" class="hidden text-xs font-semibold"></p>
           <div id="teacherList" class="space-y-2"><p class="text-xs text-slate-400">Loading...</p></div>
 
+          <!-- WhatsApp login card -->
+          <div id="shareCard" class="hidden p-4 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/60 to-navy-900 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-emerald-400 flex items-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4"></i> Ready to send on WhatsApp</span>
+              <button type="button" onclick="document.getElementById('shareCard').classList.add('hidden')" class="text-slate-400 hover:text-white text-xs font-bold">✕</button>
+            </div>
+            <div id="sharePreview" class="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-100 p-3.5 rounded-2xl rounded-tl-sm bg-emerald-900/40 border border-emerald-500/30"></div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button type="button" onclick="copyShareMessage()" class="flex-1 px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-xs flex items-center justify-center gap-2"><i data-lucide="copy" class="w-4 h-4"></i> Copy for WhatsApp</button>
+              <button type="button" onclick="openShareWhatsApp()" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-bold text-xs border border-emerald-500/40 flex items-center justify-center gap-2"><i data-lucide="send" class="w-4 h-4"></i> Open WhatsApp</button>
+            </div>
+            <p class="text-[11px] text-slate-400">Passwords are stored encrypted and can't be viewed later. This message is built from the details you just entered.</p>
+          </div>
+
           <div class="p-3.5 rounded-xl bg-navy-900 border border-slate-800 space-y-3">
             <h5 id="tmFormTitle" class="text-xs font-extrabold text-white">Add teacher</h5>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1507,6 +1521,7 @@
               <div id="tmClassGrid" class="space-y-2 p-3 rounded-xl bg-navy-950 border border-slate-800"></div>
             </div>
             <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button type="button" onclick="shareFromForm()" class="px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold border border-emerald-500/30 flex items-center justify-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp Message</button>
               <button type="button" id="tmCancelBtn" onclick="cancelTeacherEdit()" class="hidden px-4 py-2.5 rounded-xl text-slate-300 hover:text-white text-xs font-semibold border border-slate-700">Cancel edit</button>
               <button type="button" id="tmSaveBtn" onclick="saveTeacher()" class="px-6 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-xs transition disabled:opacity-60">Add teacher</button>
             </div>
@@ -1541,12 +1556,12 @@
  * Backend: Student Auditions, Teacher Accounts &amp; Final Teams
  *
  * SETUP
- * 1. Set ADMIN_SECRET_KEY below to your own admin password (kept only here, never in the website).
+ * 1. Project Settings &gt; Script Properties &gt; add ADMIN_SECRET_KEY = your admin password (never put it in the website).
  * 2. Deploy &gt; Manage deployments &gt; Edit &gt; New version &gt; Deploy (keep the same URL).
  * 3. Open the website &gt; Admin Panel &gt; Teacher Accounts to add teachers.
  */
 
-const ADMIN_SECRET_KEY = "SET_YOUR_ADMIN_PASSWORD";
+const ADMIN_SECRET_KEY = PropertiesService.getScriptProperties().getProperty("ADMIN_SECRET_KEY");
 
 const TEACHERS_SHEET = "Teachers";
 const TEACHER_HEADERS = ["Username", "Full Name", "Password Hash", "Salt", "Active", "Created", "Updated", "Classes"];
@@ -1786,8 +1801,8 @@ function auditionsFor_(ss, classesStr) {
 /* ===================== Helpers ===================== */
 
 function requireAdmin_(data) {
-  if (ADMIN_SECRET_KEY === "SET_YOUR_ADMIN_PASSWORD") {
-    throw new Error("Set ADMIN_SECRET_KEY in Code.gs, then redeploy.");
+  if (!ADMIN_SECRET_KEY) {
+    throw new Error("Add ADMIN_SECRET_KEY in Script Properties, then redeploy.");
   }
   const cache = CacheService.getScriptCache();
   if (Number(cache.get("fail_admin") || 0) &gt;= MAX_FAILS) {
@@ -2133,6 +2148,7 @@ function json_(obj) {
         });
         if (r.status === 'success') {
           const wasEdit = !!tmEditing;
+          if (password) showShareCard({ fullName, username, password });
           cancelTeacherEdit();
           await loadTeachers();
           tmMsg(wasEdit ? 'Teacher updated.' : 'Teacher added.', true);
@@ -2441,6 +2457,68 @@ function json_(obj) {
         btn.innerHTML = `<i data-lucide="check-square" class="w-4 h-4 text-navy-900"></i><span>Submit Final Team Registration</span>`;
         lucide.createIcons();
       }
+    }
+
+    // ---------- WhatsApp login message ----------
+    const SITE_URL = 'https://smartstudygrid.github.io/ais-spelling-bee-2026-program-info-and-registration/';
+    let shareMsg = '';
+    function buildShareMessage(c) {
+      return [
+        '🐝 *Al Rowad International School*',
+        '🏆 *Annual Spelling Bee Championship 2026*',
+        '━━━━━━━━━━━━━━━',
+        '',
+        '👋 Dear ' + (c.fullName || 'Teacher') + ',',
+        'Your teacher account is ready. Please log in to register your class final team.',
+        '',
+        '🌐 *Website:*',
+        SITE_URL,
+        '',
+        '👤 *Username:* ' + c.username,
+        '🔑 *Password:* ' + c.password,
+        '',
+        '━━━━━━━━━━━━━━━',
+        '📌 Open the site → tap *Register Final Team (Teacher)* → log in.',
+        '👥 You can also view your registered students there.',
+        '📅 *Final team lists due:* 21 January 2027',
+        '📘 Physical word books will be provided.',
+        '🔒 Please keep your login private.',
+        '',
+        '— English Department 🇸🇦'
+      ].join('\n');
+    }
+    function showShareCard(c) {
+      shareMsg = buildShareMessage(c);
+      document.getElementById('sharePreview').textContent = shareMsg;
+      const card = document.getElementById('shareCard');
+      card.classList.remove('hidden');
+      lucide.createIcons();
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function shareFromForm() {
+      const username = document.getElementById('tmUsername').value.trim();
+      const fullName = document.getElementById('tmFullName').value.trim();
+      const password = document.getElementById('tmPassword').value.trim();
+      if (!username || !password) { tmMsg('Enter the username and password first, then tap WhatsApp Message.', false); return; }
+      tmMsg('');
+      showShareCard({ fullName, username, password });
+    }
+    function copyShareMessage() {
+      if (!shareMsg) return;
+      const done = () => showToast('Copied!', 'Paste it into WhatsApp now.', '📋');
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(shareMsg).then(done).catch(() => fallbackCopy(shareMsg, done));
+      } else { fallbackCopy(shareMsg, done); }
+    }
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); cb(); } catch (e) { showToast('Copy Failed', 'Select the message and copy it manually.', '⚠️'); }
+      document.body.removeChild(ta);
+    }
+    function openShareWhatsApp() {
+      if (shareMsg) window.open('https://wa.me/?text=' + encodeURIComponent(shareMsg), '_blank', 'noopener');
     }
 
     // ---------- Teacher: registered students of own classes ----------
