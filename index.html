@@ -402,6 +402,12 @@
           <span>Home</span>
         </button>
 
+        <!-- Word Lists Tab -->
+        <button onclick="switchTab('words')" id="tab-words" class="tab-btn px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-all flex items-center gap-2 bg-navy-900 text-slate-300 hover:bg-navy-800 hover:text-white border border-slate-700">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Word Lists &amp; Download</span>
+        </button>
+
         <!-- Student Audition Portal Tab -->
         <button onclick="switchTab('student')" id="tab-student" class="tab-btn px-4 sm:px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-all flex items-center gap-2 bg-navy-900 text-slate-300 hover:bg-navy-800 hover:text-white border border-slate-700">
           <i data-lucide="user-check" class="w-4 h-4"></i>
@@ -547,10 +553,7 @@
 
               <!-- Quick Word List Access Link -->
               <div class="mt-4 pt-4 border-t border-slate-800">
-                <a href="https://spellingbee456.smartstudygrid.workers.dev" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-gold-400 hover:text-gold-300">
-                  <span>View Official Word Lists</span>
-                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                </a>
+                <button type="button" onclick="switchTab('words')" class="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-gold-400 hover:text-gold-300"><span>Word Lists &amp; PDF Download →</span></button>
               </div>
             </div>
           </div>
@@ -558,6 +561,23 @@
         </div>
       </div>
 
+      <!-- Word Lists -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="p-6 rounded-3xl bg-navy-900 border border-gold-500/40 shadow-xl space-y-3">
+          <h4 class="text-lg font-extrabold text-white">📘 Senior Word Book (PDF)</h4>
+          <p class="text-sm text-slate-300">Grades 7–9 • 1,000 words with meanings and usage • 2.7 MB</p>
+          <div class="flex flex-wrap gap-3">
+            <a href="AIS_Senior_Spelling_Bee_Word_Book.pdf" download class="px-5 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-sm inline-flex items-center justify-center gap-2">⬇ Download PDF</a>
+            <a href="AIS_Senior_Spelling_Bee_Word_Book.pdf" target="_blank" rel="noopener" class="px-5 py-3 rounded-xl bg-navy-800 hover:bg-navy-700 text-gold-400 font-bold text-sm border border-slate-700 inline-flex items-center justify-center gap-2">Open</a>
+          </div>
+        </div>
+        <div class="p-6 rounded-3xl bg-navy-900 border border-slate-800 shadow-xl space-y-3">
+          <h4 class="text-lg font-extrabold text-white">💻 Digital Word List</h4>
+          <p class="text-sm text-slate-300">Search and practise the words online.</p>
+          <a href="https://spellingbee456.smartstudygrid.workers.dev" target="_blank" rel="noopener noreferrer" class="px-5 py-3 rounded-xl bg-navy-800 hover:bg-navy-700 text-gold-400 font-bold text-sm border border-slate-700 inline-flex items-center justify-center gap-2">Open Digital List ↗</a>
+        </div>
+      </div>
+      
       <!-- Key Dates & Notices -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="p-6 rounded-3xl bg-navy-900 border border-gold-500/30 shadow-xl space-y-3">
@@ -608,6 +628,25 @@
     </section>
 
     <!-- TAB: STUDENT AUDITION PORTAL -->
+    <section id="content-words" class="tab-content hidden space-y-6">
+      <h3 class="text-2xl font-black text-white">Word Lists for Students &amp; Parents</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="p-6 rounded-3xl bg-navy-900 border border-gold-500/40 shadow-xl space-y-3">
+          <h4 class="text-lg font-extrabold text-white">📘 Senior Word Book (PDF)</h4>
+          <p class="text-sm text-slate-300">Grades 7–9 • 1,000 words with meanings and usage • 2.7 MB</p>
+          <div class="flex flex-wrap gap-3">
+            <a href="AIS_Senior_Spelling_Bee_Word_Book.pdf" download class="px-5 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-sm inline-flex items-center justify-center gap-2">⬇ Download PDF</a>
+            <a href="AIS_Senior_Spelling_Bee_Word_Book.pdf" target="_blank" rel="noopener" class="px-5 py-3 rounded-xl bg-navy-800 hover:bg-navy-700 text-gold-400 font-bold text-sm border border-slate-700 inline-flex items-center justify-center gap-2">Open</a>
+          </div>
+        </div>
+        <div class="p-6 rounded-3xl bg-navy-900 border border-slate-800 shadow-xl space-y-3">
+          <h4 class="text-lg font-extrabold text-white">💻 Digital Word List</h4>
+          <p class="text-sm text-slate-300">Search and practise the words online.</p>
+          <a href="https://spellingbee456.smartstudygrid.workers.dev" target="_blank" rel="noopener noreferrer" class="px-5 py-3 rounded-xl bg-navy-800 hover:bg-navy-700 text-gold-400 font-bold text-sm border border-slate-700 inline-flex items-center justify-center gap-2">Open Digital List ↗</a>
+        </div>
+      </div>
+      </section>
+
     <section id="content-student" class="tab-content hidden">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
@@ -725,6 +764,7 @@
                    alt="Spelling Bee Word List QR Code" 
                    class="w-36 h-36 mx-auto object-contain rounded-xl p-1 bg-white shadow-md mb-3"
                    onerror="this.src='https://placehold.co/160x160/1e293b/facc15?text=Word+List+QR'">
+              <a href="AIS_Senior_Spelling_Bee_Word_Book.pdf" download class="mb-3 flex w-full px-5 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-sm inline-flex items-center justify-center gap-2">⬇ Download Senior Word Book</a>
               <span class="text-xs font-bold text-white block">Official Word List Link</span>
               <a href="https://spellingbee456.smartstudygrid.workers.dev" target="_blank" rel="noopener noreferrer" class="mt-2 flex w-full items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-navy-800 hover:bg-navy-700 text-gold-400 text-[11px] sm:text-xs font-semibold transition border border-slate-700">
                 <span class="min-w-0 break-all text-center leading-snug">spellingbee456.smartstudygrid.workers.dev</span>
