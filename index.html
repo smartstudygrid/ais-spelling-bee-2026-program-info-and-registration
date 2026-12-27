@@ -1825,6 +1825,7 @@ function teachersSheet_(ss) {
     sh.setFrozenRows(1);
   }
   if (!sh.getRange(1, 8).getValue()) sh.getRange(1, 8).setValue("Classes");
+  if (!sh.getRange(1, 9).getValue()) sh.getRange(1, 9).setValue("New Password");
   return sh;
 }
 
@@ -1961,6 +1962,54 @@ function auditionsFor_(ss, classesStr) {
     }
   });
   return out;
+}
+
+/* ===================== Bulk teachers from the sheet ===================== */
+// In the Teachers sheet type: Username, Full Name, Active (TRUE), Classes (e.g. 7A, 7B) and the
+// plain password in column I "New Password". Then Spelling Bee menu &gt; Apply new teacher passwords.
+// The script hashes the password, fills Hash/Salt/dates and clears column I.
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Spelling Bee")
+    .addItem("Apply new teacher passwords", "applyNewPasswords")
+    .addToUi();
+}
+
+function applyNewPasswords() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = teachersSheet_(ss);
+  const last = sh.getLastRow();
+  if (last &lt; 2) { SpreadsheetApp.getUi().alert("No teacher rows found."); return; }
+  const rng = sh.getRange(2, 1, last - 1, 9);
+  const vals = rng.getValues();
+  const now = new Date();
+  const seen = {};
+  const skipped = [];
+  let done = 0;
+  vals.forEach(function (r) {
+    const user = String(r[0]).trim();
+    if (!user) return;
+    const key = user.toLowerCase();
+    const dup = seen[key];
+    seen[key] = true;
+    const pw = String(r[8] === null || r[8] === undefined ? "" : r[8]).trim();
+    if (!pw) return;
+    if (dup) { skipped.push(user + " (duplicate username)"); return; }
+    if (!/^[A-Za-z0-9._-]{3,30}$/.test(user)) { skipped.push(user + " (invalid username)"); return; }
+    if (pw.length &lt; 6) { skipped.push(user + " (password under 6 characters)"); return; }
+    const salt = Utilities.getUuid();
+    r[0] = user;
+    r[2] = hash_(salt, pw);
+    r[3] = salt;
+    if (r[4] === "" || r[4] === null) r[4] = true;
+    if (!r[5]) r[5] = now;
+    r[6] = now;
+    r[7] = parseClasses_(r[7]).join(", ");
+    r[8] = "";
+    done++;
+  });
+  rng.setValues(vals);
+  SpreadsheetApp.getUi().alert(done + " password(s) applied." + (skipped.length ? "\nSkipped:\n" + skipped.join("\n") : ""));
 }
 
 /* ===================== Print reports ===================== */
