@@ -2783,36 +2783,64 @@ function json_(obj) {
       if (!list.length) tmMsg('No active teacher accounts loaded. Tap Refresh and try again.', false);
       return list;
     }
+    function drawLoginSheet(list) {
+      const W = 1240, H = 1754, c = document.createElement('canvas');   // A4 ratio
+      c.width = W * 2; c.height = H * 2;
+      const g = c.getContext('2d'); g.scale(2, 2);
+      const box = (x, y, w, h, r, fill) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fillStyle = fill; g.fill(); };
+      const text = (t, x, y, size, color, max, weight, family) => { g.font = (weight || 700) + ' ' + size + 'px ' + (family || 'Arial'); g.fillStyle = color; g.fillText(t, x, y, max); };
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      box(30, 30, W - 60, 170, 28, '#0c1626');
+      box(60, 62, 106, 106, 53, '#facc15');
+      g.textAlign = 'center';
+      text('\uD83D\uDC1D', 113, 138, 62, '#0c1626');
+      text('Al Rowad International School', W / 2 + 50, 98, 30, '#cbd5e1', 850);
+      text('Spelling Bee Teacher Logins', W / 2 + 50, 158, 54, '#facc15', 900, 900);
+      g.textAlign = 'left';
+      const cols = list.length > 16 ? 3 : 2, rows = Math.ceil(list.length / cols), gap = 18;
+      const cw = (W - 60 - gap * (cols - 1)) / cols, ch = Math.min(290, (H - 310 - gap * (rows - 1)) / rows);
+      const colors = ['#1d4ed8', '#0f766e', '#7c3aed', '#be123c', '#b45309', '#0369a1'];
+      list.forEach((t, i) => {
+        const k = Math.min(cw / 580, ch / 230), color = colors[i % colors.length];
+        g.save();
+        g.translate(30 + (i % cols) * (cw + gap) + (cw - 580 * k) / 2, 220 + Math.floor(i / cols) * (ch + gap));
+        g.scale(k, k);
+        box(0, 0, 580, 230, 22, color);
+        box(3, 62, 574, 165, 19, '#f8fafc');
+        text(t.name, 22, 41, 28, '#fff', 536, 800);
+        [['Username', t.user, 22, 200], ['Password', t.pw, 234, 324]].forEach(f => {
+          box(f[2], 76, f[3], 80, 14, '#fff');
+          g.strokeStyle = color; g.lineWidth = 2; g.stroke();
+          text(f[0], f[2] + 14, 100, 17, '#64748b', f[3] - 28);
+          text(f[1], f[2] + 14, 140, 30, '#0c1626', f[3] - 28, 700, 'Consolas, monospace');
+        });
+        text('Classes: ' + t.classes, 22, 190, 22, color, 536, 800);
+        text(SITE_URL, 22, 216, 16, '#334155', 536, 400);
+        g.restore();
+      });
+      g.textAlign = 'center';
+      text('Open the link, then tap', W / 2, H - 58, 18, '#64748b', 500, 400);
+      text('Register Final Team (Teacher). Keep your password private.', W / 2, H - 30, 23, '#0c1626', W - 80);
+      return c.toDataURL('image/png');
+    }
     function printLoginCards() {
       const list = loginCardData(); if (!list.length) return;
-      const cards = list.map(c => '<div style="border:1.5px dashed #64748b;border-radius:10px;padding:12px;break-inside:avoid;font-size:12px;line-height:1.7;overflow-wrap:anywhere">' +
-        '<b style="font-size:14px">' + escH(c.name) + '</b><br>Username: <b>' + escH(c.user) + '</b><br>Password: <b>' + escH(c.pw) + '</b><br>Classes: ' + escH(c.classes) +
-        '<br><span style="font-size:10px">' + escH(SITE_URL) + '<br>Tap Register Final Team (Teacher). Keep this private.</span></div>').join('');
-      printHtml('Teacher Login Cards', reportHeader('Teacher Login Cards', list.length + ' accounts') + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + cards + '</div>');
+      const old = document.getElementById('printFrame'); if (old) old.remove();
+      const f = document.createElement('iframe');
+      f.id = 'printFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(f);
+      const d = f.contentWindow.document;
+      d.open();
+      d.write('<!DOCTYPE html><title>Teacher Login Cards</title><style>@page{size:A4;margin:0}html,body{margin:0}img{display:block;width:100%;max-height:99vh;object-fit:contain;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style><img alt="">');
+      d.close();
+      const img = d.querySelector('img');
+      img.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); };
+      img.src = drawLoginSheet(list);
     }
     function imageLoginCards() {
       const list = loginCardData(); if (!list.length) return;
-      const W = 1200, H = 250, top = 130, c = document.createElement('canvas');
-      c.width = W; c.height = top + Math.ceil(list.length / 2) * H + 20;
-      const g = c.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-      g.fillStyle = '#0c1626'; g.textAlign = 'center';
-      g.font = 'bold 34px Arial'; g.fillText('Al Rowad International School', W / 2, 55);
-      g.font = '24px Arial'; g.fillText('Spelling Bee - Teacher Login Cards', W / 2, 95);
-      g.textAlign = 'left';
-      list.forEach((t, i) => {
-        const x = 20 + (i % 2) * 590, y = top + Math.floor(i / 2) * H;
-        g.strokeStyle = '#64748b'; g.setLineDash([8, 6]); g.strokeRect(x, y, 570, H - 16);
-        const line = (text, dy, font) => { g.font = font; g.fillText(text, x + 20, y + dy, 530); };
-        line(t.name, 42, 'bold 28px Arial');
-        line('Username: ' + t.user, 82, '24px Arial');
-        line('Password: ' + t.pw, 118, '24px Arial');
-        line('Classes: ' + t.classes, 154, '22px Arial');
-        line(SITE_URL, 190, '16px Arial');
-        line('Tap Register Final Team (Teacher). Keep this private.', 216, '16px Arial');
-      });
       const a = document.createElement('a');
-      a.href = c.toDataURL('image/png'); a.download = 'teacher-login-cards.png';
+      a.href = drawLoginSheet(list); a.download = 'teacher-login-cards.png';
       document.body.appendChild(a); a.click(); a.remove();
     }
 
