@@ -824,6 +824,7 @@
               <p class="text-xs font-bold text-amber-500 mt-1">⏰ Final list of teams for each grade is due to the organizer, Mr. Amro Husnain, by January 21, 2027.</p>
             </div>
 
+            <button type="button" onclick="openPresentation()" class="px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 text-xs font-extrabold transition">▶ Teacher Guide Presentation</button>
             <button onclick="lockTeacherPortal()" class="px-3 py-1.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition flex items-center gap-1.5 self-start sm:self-auto">
               <i data-lucide="lock" class="w-3.5 h-3.5 text-rose-400"></i>
               <span>Lock Form</span>
@@ -1598,7 +1599,7 @@
         <div class="p-4 rounded-2xl bg-gradient-to-br from-navy-900 to-navy-950 border border-gold-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <span class="text-xs font-bold text-gold-400">📽 Teacher Guide Presentation</span>
-            <p class="text-[11px] text-slate-400 mt-1">Full-screen slides: program, tasks, portal steps, rules and FAQs. Admin only.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Full-screen slides (also in the teacher portal): program, tasks, portal steps, rules and FAQs.</p>
           </div>
           <button type="button" onclick="openPresentation()" class="px-5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-xs shrink-0">▶ Start Presentation</button>
         </div>
@@ -2601,6 +2602,7 @@ function json_(obj) {
     function lockTeacherPortal() {
       isTeacherUnlocked = false;
       teacherSession = null;
+      if (presOpen()) closePresentation();
       try { sessionStorage.removeItem('ais_teacher_session'); } catch (e) {}
       document.getElementById('teacherLockedState').classList.remove('hidden');
       document.getElementById('teacherUnlockedState').classList.add('hidden');
@@ -2867,7 +2869,7 @@ function json_(obj) {
         renderMyStudents();
       } catch (err) { console.error(err); myMsg(BACKEND_ERR, true); }
     }
-    // ---------- Admin-only slide presentation ----------
+    // ---------- Teacher guide presentation (teachers and admin) ----------
     const PRES_DOC = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800;900&display=swap" rel="stylesheet"><style>*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;overflow:hidden;font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;color:#f8fafc}body{background:radial-gradient(circle at 50% 0%,#1e355b 0%,#0c1626 55%,#070d18 100%)}
 .top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:14px 22px;z-index:5}.brand{font-weight:800;font-size:12px;letter-spacing:.14em;color:#facc15;text-transform:uppercase}
 button{font:inherit;cursor:pointer;border:1px solid rgba(250,204,21,.4);background:rgba(250,204,21,.1);color:#facc15;border-radius:12px;padding:8px 14px;font-weight:700;font-size:13px}button:hover{background:rgba(250,204,21,.22)}.top button{margin-left:8px}
@@ -2885,7 +2887,7 @@ h1{font-size:clamp(30px,6vw,78px);line-height:1.08;font-weight:900;letter-spacin
     function presDoc() { const f = document.getElementById('presFrame'); return f && f.contentDocument; }
     function presOpen() { return !document.getElementById('presOverlay').classList.contains('hidden'); }
     function openPresentation() {
-      if (!isAdminUnlocked) { showToast('Admin Only', 'Log in to the Admin Panel to open the guide presentation.', '🔒'); return; }
+      if (!isAdminUnlocked && !teacherSession) { showToast('Login Required', 'Log in as a teacher or admin to open the guide presentation.', '🔒'); return; }
       const ov = document.getElementById('presOverlay'), fr = document.getElementById('presFrame');
       fr.onload = () => {
         const d = fr.contentDocument;
