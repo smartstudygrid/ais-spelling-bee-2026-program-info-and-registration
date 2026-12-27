@@ -1633,7 +1633,7 @@
           <div class="p-3.5 rounded-xl bg-navy-900 border border-gold-500/30 space-y-2.5">
             <h5 class="text-xs font-extrabold text-gold-400 flex items-center gap-1.5"><i data-lucide="key-round" class="w-4 h-4"></i> One password for all teachers</h5>
             <div class="flex flex-col sm:flex-row gap-2">
-              <input type="text" id="sharedPwInput" value="user@ais123" autocomplete="off" placeholder="Shared password (min 6 characters)" class="w-full px-3.5 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm font-mono outline-none focus:border-gold-500">
+              <input type="text" id="sharedPwInput" autocomplete="off" placeholder="Shared password (min 6 characters)" class="w-full px-3.5 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm font-mono outline-none focus:border-gold-500">
               <button type="button" id="sharedPwBtn" onclick="applySharedPassword()" class="px-5 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-extrabold text-xs shrink-0 disabled:opacity-60">Apply to all teachers</button>
             </div>
             <p class="text-[11px] text-slate-400">Sets this password on every existing account and fills it in for new teachers, so the WhatsApp buttons work immediately.</p>
@@ -1885,8 +1885,9 @@ function listTeachers_(ss) {
   const sh = teachersSheet_(ss);
   const last = sh.getLastRow();
   if (last &lt; 2) return [];
-  return sh.getRange(2, 1, last - 1, 8).getValues().map(function (r) {
+  return sh.getRange(2, 1, last - 1, 9).getValues().map(function (r) {
     return {
+      password: String(r[8] || "").trim(),   // admin-only response
       username: String(r[0]),
       fullName: String(r[1]),
       active: r[4] === true || String(r[4]).toUpperCase() === "TRUE",
@@ -1919,7 +1920,7 @@ function saveTeacher_(ss, d) {
       if (findRow_(sh, username)) return { status: "error", message: "That username already exists." };
       if (password.length &lt; 6) return { status: "error", message: "Password must be at least 6 characters." };
       const salt = Utilities.getUuid();
-      sh.appendRow([username, fullName, hash_(salt, password), salt, active, now, now, classes]);
+      sh.appendRow([username, fullName, hash_(salt, password), salt, active, now, now, classes, password]);
       return { status: "success", message: "Teacher added." };
     }
 
@@ -1934,6 +1935,7 @@ function saveTeacher_(ss, d) {
     if (password) {
       const salt = Utilities.getUuid();
       sh.getRange(row, 3, 1, 2).setValues([[hash_(salt, password), salt]]);
+      sh.getRange(row, 9).setValue(password);
     }
     sh.getRange(row, 5).setValue(active);
     sh.getRange(row, 8).setValue(classes);
@@ -1982,7 +1984,8 @@ function auditionsFor_(ss, classesStr) {
 /* ===================== Bulk teachers from the sheet ===================== */
 // In the Teachers sheet type: Username, Full Name, Active (TRUE), Classes (e.g. 7A, 7B) and the
 // plain password in column I "New Password". Then Spelling Bee menu &gt; Apply new teacher passwords.
-// The script hashes the password, fills Hash/Salt/dates and clears column I.
+// The script hashes the password and fills Hash/Salt/dates. Column I is kept for login cards,
+// so keep this spreadsheet shared with administrators only.
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu("Spelling Bee")
@@ -2020,7 +2023,6 @@ function applyNewPasswords() {
     if (!r[5]) r[5] = now;
     r[6] = now;
     r[7] = parseClasses_(r[7]).join(", ");
-    r[8] = "";
     done++;
   });
   rng.setValues(vals);
@@ -2777,7 +2779,7 @@ function json_(obj) {
       if (!isAdminUnlocked) return [];
       const list = teachersCache.filter(t => t.active).map(t => ({
         name: t.fullName || t.username, user: t.username,
-        pw: pwCacheGet(t.username) || sharedPassword(), classes: t.classes || '-' }));
+        pw: t.password || pwCacheGet(t.username) || 'Not set', classes: t.classes || '-' }));
       if (!list.length) tmMsg('No active teacher accounts loaded. Tap Refresh and try again.', false);
       return list;
     }
@@ -2819,13 +2821,12 @@ function json_(obj) {
     function pwCacheSet(u, pw) {
       try { const m = JSON.parse(sessionStorage.getItem('ais_pw_cache') || '{}'); m[String(u).toLowerCase()] = pw; sessionStorage.setItem('ais_pw_cache', JSON.stringify(m)); } catch (e) {}
     }
-    const DEFAULT_SHARED_PW = 'user@ais123';
     function sharedPassword() {
-      try { return sessionStorage.getItem('ais_shared_pw') || DEFAULT_SHARED_PW; } catch (e) { return DEFAULT_SHARED_PW; }
+      try { return sessionStorage.getItem('ais_shared_pw') || ''; } catch (e) { return ''; }
     }
     function prefillShared() {
       try {
-        const v = sessionStorage.getItem('ais_shared_pw') || DEFAULT_SHARED_PW;
+        const v = sharedPassword();
         if (v && !tmEditing) document.getElementById('tmPassword').value = v;
       } catch (e) {}
     }
@@ -2857,14 +2858,17 @@ function json_(obj) {
     }
     function shareTeacher(t) {
       // A password set for this teacher in this tab wins; otherwise use the shared one
-      showShareCard({ fullName: t.fullName, username: t.username, password: pwCacheGet(t.username) || sharedPassword() });
+      const password = t.password || pwCacheGet(t.username);
+      if (!password) { tmMsg('No password in the sheet for ' + t.username + '. Set one first.', false); return; }
+      showShareCard({ fullName: t.fullName, username: t.username, password });
       copyShareMessage();
     }
     function shareFromForm() {
       const username = document.getElementById('tmUsername').value.trim();
       const fullName = document.getElementById('tmFullName').value.trim();
-      const password = document.getElementById('tmPassword').value.trim() || pwCacheGet(username) || sharedPassword();
-      if (!username) { tmMsg('Enter the username first, then tap WhatsApp Message.', false); return; }
+      const saved = teachersCache.find(t => t.username.toLowerCase() === username.toLowerCase());
+      const password = document.getElementById('tmPassword').value.trim() || (saved && saved.password) || pwCacheGet(username);
+      if (!username || !password) { tmMsg('Enter the username and password first, then tap WhatsApp Message.', false); return; }
       tmMsg('');
       showShareCard({ fullName, username, password });
       copyShareMessage();
