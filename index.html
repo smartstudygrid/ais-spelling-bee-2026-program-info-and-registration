@@ -824,6 +824,7 @@
               <p class="text-xs font-bold text-amber-500 mt-1">⏰ Final list of teams for each grade is due to the organizer, Mr. Amro Husnain, by January 21, 2027.</p>
             </div>
 
+            <button type="button" onclick="openAudition()" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy-950 text-xs font-extrabold">🎤 Run Class Audition</button>
             <button type="button" onclick="openPresentation()" class="px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 text-xs font-extrabold transition">▶ Teacher Guide Presentation</button>
             <button onclick="lockTeacherPortal()" class="px-3 py-1.5 rounded-xl bg-navy-800 hover:bg-navy-700 text-slate-300 hover:text-white text-xs font-bold border border-slate-700 transition flex items-center gap-1.5 self-start sm:self-auto">
               <i data-lucide="lock" class="w-3.5 h-3.5 text-rose-400"></i>
@@ -1467,6 +1468,8 @@
             25s Consultation &bull; 25s Active Spelling &bull; 1 Point per Correct Word
           </p>
         </div>
+
+        <button type="button" onclick="openAudition()" class="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-navy-950 font-black rounded-xl text-sm">🎤 Teachers: Run Class Audition</button>
 
         <!-- Clock Face -->
         <div class="py-10 bg-navy-950 text-white rounded-3xl border-2 border-gold-500/30 shadow-inner relative overflow-hidden">
@@ -2606,6 +2609,7 @@ function json_(obj) {
       isTeacherUnlocked = false;
       teacherSession = null;
       if (presOpen()) closePresentation();
+      closeAudition();
       try { sessionStorage.removeItem('ais_teacher_session'); } catch (e) {}
       document.getElementById('teacherLockedState').classList.remove('hidden');
       document.getElementById('teacherUnlockedState').classList.add('hidden');
@@ -3265,7 +3269,191 @@ h1{font-size:clamp(30px,6vw,78px);line-height:1.08;font-weight:900;letter-spacin
     }
 
     // 50s Audition Timer Logic
-    function startAuditionTimer() {
+    // ---------- Teacher audition round ----------
+    let aud = null, audTick = null, audLeft = 50;
+    const audEl = id => document.getElementById(id);
+    const audWords = () => { try { return JSON.parse(localStorage.getItem('ais_audition_words') || '[]'); } catch (e) { return []; } };
+    const audShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const audSave = () => { try { sessionStorage.setItem('ais_audition', JSON.stringify(aud)); } catch (e) {} };
+    const audScore = s => s.words.filter(w => w.ok === true).length;
+    async function openAudition() {
+      if (!teacherSession) { showToast('Teacher Log In', 'Log in as a teacher to run an audition.', '🔒'); openTeacherAuthModal(); return; }
+      try { aud = JSON.parse(sessionStorage.getItem('ais_audition') || 'null'); } catch (e) { aud = null; }
+      if (aud && aud.owner !== teacherSession.username) aud = null;
+      audEl('audOverlay').style.display = 'block';
+      if (!aud && !myStudents.length) { audShow('<p>Loading your registered students...</p>'); await loadMyStudents(); }
+      aud ? audTurn() : audSetup();
+    }
+    function closeAudition() { audStop(); audEl('audOverlay').style.display = 'none'; }
+    function audShow(html) {
+      audStop();
+      audEl('audBody').innerHTML = '<div class="aud-top"><b>🎤 Class Audition Round</b><button onclick="closeAudition()">✕ Close</button></div>' + html;
+      audEl('audOverlay').scrollTop = 0;
+    }
+    function audSetup(cls) {
+      const classes = myClassList.slice().sort(); cls = cls || classes[0] || '';
+      const studs = myStudents.filter(s => s.grade + s.section === cls);
+      const n = audWords().length;
+      audShow('<div class="aud-box"><h3>1. Word list (' + n + ' words loaded)</h3>' +
+        '<p>Paste one word per line, or "word - meaning". It stays saved on this device.</p>' +
+        '<textarea id="audList" rows="4"></textarea><input type="file" accept=".pdf,.txt,.csv" onchange="audFile(this)"><small id="audFileMsg"> PDF, TXT or CSV. Check the words, then tap Save.</small>' +
+        '<button onclick="audImport()">Save word list</button></div>' +
+        '<div class="aud-box"><h3>2. Class and students</h3><select id="audClass" onchange="audSetup(this.value)">' +
+        classes.map(c => '<option' + (c === cls ? ' selected' : '') + '>' + escH(c) + '</option>').join('') + '</select>' +
+        '<p><button onclick="audTickAll(true)">Select all</button><button onclick="audTickAll(false)">Clear</button> <b id="audCount"></b></p>' +
+        '<div class="aud-grid">' + studs.map(s => '<label><input type="checkbox" checked value="' + escH(s.sNumber) + '" onchange="audCounter()"> ' + escH(s.name) + ' <small>' + escH(s.sNumber) + '</small></label>').join('') + '</div>' +
+        (studs.length ? '' : '<p>No registered students for this class yet. Add them below.</p>') +
+        '<p><input id="audName" placeholder="Student name"><input id="audSno" placeholder="S-number"><button onclick="audAdd()">+ Add student</button></p></div>' +
+        '<button class="aud-go" onclick="audStart()">🔀 Deal 3 random words each &amp; start</button>');
+      audCounter();
+    }
+    function audCounter() { const el = audEl('audCount'); if (el) el.textContent = document.querySelectorAll('#audBody .aud-grid input:checked').length + ' students selected'; }
+    function audTickAll(v) { document.querySelectorAll('#audBody .aud-grid input').forEach(i => i.checked = v); audCounter(); }
+    function audAdd() {
+      const name = audEl('audName').value.trim(), sNumber = audEl('audSno').value.trim(), cls = audEl('audClass').value;
+      if (!name || !sNumber || !cls) { showToast('Missing Details', 'Enter the name and S-number.', 'ℹ️'); return; }
+      if (myStudents.some(s => s.sNumber === sNumber)) { showToast('Already Listed', 'That S-number is already registered.', 'ℹ️'); return; }
+      myStudents.push({ name, sNumber, grade: String(parseInt(cls, 10)), section: cls.replace(/^\d+/, '') });
+      audSetup(cls);
+    }
+    async function audFile(input) {
+      const f = input.files[0]; if (!f) return;
+      const msg = t => { audEl('audFileMsg').textContent = ' ' + t; };
+      try {
+        if (!/\.pdf$/i.test(f.name)) { audEl('audList').value = await f.text(); msg('Check the words, then tap Save.'); return; }
+        msg('Reading PDF...');
+        const lines = await audPdfLines(f);
+        audEl('audList').value = lines.join('\n');
+        msg(lines.length ? lines.length + ' lines found. Delete any headings, then tap Save.' : 'No text found. A scanned PDF cannot be read.');
+      } catch (e) { console.error(e); msg('Could not read this file. Check your connection and try again.'); }
+    }
+    const AUD_PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    async function audPdfLines(file) {
+      if (!window.pdfjsLib) await new Promise((ok, fail) => { const sc = document.createElement('script'); sc.src = AUD_PDFJS + 'pdf.min.js'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc); });
+      pdfjsLib.GlobalWorkerOptions.workerSrc = AUD_PDFJS + 'pdf.worker.min.js';
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, lines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const items = (await (await pdf.getPage(p)).getTextContent()).items.filter(i => i.str.trim());
+        items.sort((a, b) => b.transform[5] - a.transform[5]);
+        const rows = [];
+        items.forEach(i => { const r = rows[rows.length - 1]; if (r && Math.abs(r.y - i.transform[5]) < 3) r.items.push(i); else rows.push({ y: i.transform[5], items: [i] }); });
+        rows.forEach(r => {
+          let line = '', end = null;
+          r.items.sort((a, b) => a.transform[4] - b.transform[4]).forEach(i => {
+            if (end !== null) line += i.transform[4] - end > 8 ? '\t' : i.transform[4] - end > 1 ? ' ' : '';
+            line += i.str; end = i.transform[4] + i.width;
+          });
+          lines.push(line.trim());
+        });
+      }
+      // Numbered word books: keep numbered rows only. Otherwise keep lines that start with a short word or phrase.
+      const numbered = lines.filter(l => /^\d+[.)]?\s+[A-Za-z]/.test(l));
+      const chosen = numbered.length >= 20 ? numbered : lines.filter(l => /^[A-Za-z]/.test(l) && l.split(/\t|\s+[-–—:]\s+/)[0].split(/\s+/).length <= 3);
+      return chosen.map(l => l.replace(/^\d+[.)]?\s+/, ''));
+    }
+    function audImport() {
+      const seen = new Set(), list = [];
+      audEl('audList').value.split(/\r?\n/).forEach(line => {
+        const parts = line.replace(/^\s*\d+[.)]?\s*/, '').split(/\s+[-–—:]\s+|\t|,/);
+        const w = (parts[0] || '').trim(), m = parts.slice(1).join(', ').trim();
+        if (w && !seen.has(w.toLowerCase())) { seen.add(w.toLowerCase()); list.push({ w, m }); }
+      });
+      if (!list.length) { showToast('No Words', 'Paste or choose a list first.', 'ℹ️'); return; }
+      try { localStorage.setItem('ais_audition_words', JSON.stringify(list)); } catch (e) { showToast('Not Saved', 'The browser blocked storage.', '⚠️'); return; }
+      audSetup(audEl('audClass').value);
+    }
+    function audNewWord() {
+      let pool = audWords().filter(x => !aud.used.includes(x.w));
+      if (!pool.length) { aud.used = []; pool = audWords(); }
+      const x = audShuffle(pool)[0]; aud.used.push(x.w);
+      return { w: x.w, m: x.m, ok: null };
+    }
+    function audStart() {
+      const cls = audEl('audClass').value;
+      const ids = Array.from(document.querySelectorAll('#audBody .aud-grid input:checked')).map(i => i.value);
+      if (ids.length < 3) { showToast('Select Students', 'Choose at least 3 students.', 'ℹ️'); return; }
+      if (audWords().length < ids.length * 3) { showToast('More Words Needed', 'Load at least ' + ids.length * 3 + ' words.', 'ℹ️'); return; }
+      aud = { owner: teacherSession.username, cls, used: [], i: 0, q: 0, students: [] };
+      aud.students = audShuffle(ids).map(id => {
+        const s = myStudents.find(x => x.sNumber === id);
+        return { name: s.name, sNumber: id, words: [audNewWord(), audNewWord(), audNewWord()] };
+      });
+      audSave(); audTurn();
+    }
+    function audTurn() {
+      const s = aud.students[aud.i];
+      if (!s) { audResults(); return; }
+      const w = s.words[aud.q];
+      audShow('<div class="aud-box aud-mid"><p>Student ' + (aud.i + 1) + ' of ' + aud.students.length + ' • Word ' + (aud.q + 1) + ' of ' + s.words.length + ' • Score ' + audScore(s) + '</p>' +
+        '<h2>' + escH(s.name) + '</h2><div id="audWord" class="aud-word" style="visibility:hidden">' + escH(w.w) + '</div><p id="audMean" style="visibility:hidden">' + escH(w.m) + '</p>' +
+        '<button onclick="audReveal()">👁 Show / hide word</button><button onclick="audSpeak()">🔊 Say word</button><button onclick="audSwap()">🔀 Change word</button>' +
+        '<div id="audTime">50</div><p id="audPhase">25s questions, then 25s spelling</p>' +
+        '<button id="audRun" onclick="audToggle()">▶ Start 50s</button><br>' +
+        '<button class="aud-yes" onclick="audMark(true)">✔ Correct (+1)</button><button class="aud-no" onclick="audMark(false)">✘ Incorrect</button></div>' +
+        '<button onclick="audResults()">Scoreboard</button><button onclick="audReset()">New audition</button>');
+      audLeft = 50;
+    }
+    function audReveal() { ['audWord', 'audMean'].forEach(id => { const e = audEl(id); e.style.visibility = e.style.visibility === 'hidden' ? 'visible' : 'hidden'; }); }
+    function audSpeak() { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(aud.students[aud.i].words[aud.q].w); u.lang = 'en-GB'; u.rate = 0.8; speechSynthesis.speak(u); }
+    function audSwap() { aud.students[aud.i].words[aud.q] = audNewWord(); audSave(); audTurn(); }
+    function audStop() { clearInterval(audTick); audTick = null; }
+    function audToggle() {
+      if (audTick) { audStop(); audEl('audRun').textContent = '▶ Resume'; return; }
+      if (audLeft <= 0) audLeft = 50;
+      audEl('audRun').textContent = '⏸ Pause';
+      let end = Date.now() + audLeft * 1000;
+      audTick = setInterval(() => {
+        audLeft = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+        audEl('audTime').textContent = audLeft;
+        audEl('audTime').style.color = audLeft <= 10 ? '#f87171' : '#facc15';
+        audEl('audPhase').textContent = audLeft > 25 ? 'Questions time' : audLeft > 0 ? 'Spell now' : 'Time is up';
+        if (!audLeft) { audStop(); audEl('audRun').textContent = '↺ Restart'; }
+      }, 200);
+    }
+    function audMark(ok) {
+      const s = aud.students[aud.i];
+      s.words[aud.q].ok = ok;
+      if (++aud.q >= s.words.length) {
+        do { aud.i++; } while (aud.students[aud.i] && aud.students[aud.i].words.every(w => w.ok !== null));
+        // Start at the first unmarked word (matters in a tie-break)
+        if (aud.students[aud.i]) aud.q = aud.students[aud.i].words.findIndex(w => w.ok === null);
+      }
+      audSave(); audTurn();
+    }
+    const audRanked = () => aud.students.slice().sort((a, b) => audScore(b) - audScore(a) || a.words.length - b.words.length || a.name.localeCompare(b.name));
+    const audTied = () => { const r = audRanked(); return r.length > 3 && audScore(r[2]) === audScore(r[3]) ? r.filter(s => audScore(s) === audScore(r[2])) : []; };
+    const audDone = () => aud.students.every(s => s.words.every(w => w.ok !== null));
+    function audResults() {
+      const tied = audDone() ? audTied() : [];
+      audShow('<div class="aud-box"><h3>Scoreboard: ' + escH(aud.cls) + '</h3><table><tr><th>Top 3</th><th>Student</th><th>S-number</th><th>Points</th></tr>' +
+        audRanked().map((s, i) => '<tr><td><input type="checkbox" value="' + escH(s.sNumber) + '"' + (i < 3 && audDone() ? ' checked' : '') + '></td><td>' + escH(s.name) + '</td><td>' + escH(s.sNumber) + '</td><td>' + audScore(s) + ' / ' + s.words.length + '</td></tr>').join('') + '</table>' +
+        (tied.length ? '<p>⚠️ Tie for a team place. Run a tie-break, or tick your 3.</p><button class="aud-go" onclick="audTieBreak()">Tie-break: 1 more word each</button>' : '') + '</div>' +
+        (audDone() ? '<button class="aud-go" onclick="audTeam()">🏆 Use ticked 3 as ' + escH(aud.cls) + ' Team</button>' : '<button class="aud-go" onclick="audTurn()">Continue audition</button>') +
+        '<button onclick="audPrint()">🖨 Print score sheet</button><button onclick="audReset()">New audition</button>');
+    }
+    function audTieBreak() {
+      const ids = audTied().map(s => s.sNumber);
+      // Tied students move to the end of the queue and get one extra word each
+      aud.students.sort((a, b) => ids.includes(a.sNumber) - ids.includes(b.sNumber));
+      aud.i = aud.students.length - ids.length; aud.q = aud.students[aud.i].words.length;
+      aud.students.slice(aud.i).forEach(s => s.words.push(audNewWord()));
+      audSave(); audTurn();
+    }
+    function audTeam() {
+      const ids = Array.from(document.querySelectorAll('#audBody table input:checked')).map(i => i.value);
+      if (ids.length !== 3) { showToast('Tick 3 Students', 'A team needs exactly 3.', 'ℹ️'); return; }
+      finalPicks[aud.cls] = ids.map(id => myStudents.find(s => s.sNumber === id) || Object.assign({ grade: String(parseInt(aud.cls, 10)), section: aud.cls.replace(/^\d+/, '') }, aud.students.find(s => s.sNumber === id)));
+      savePicks(); renderMyStudents(); closeAudition(); switchTab('student');
+      showToast('Team Selected', 'Now tap Submit on class ' + aud.cls + ' to send the team.', '🏆');
+    }
+    function audPrint() {
+      printHtml('Audition Scores ' + aud.cls, reportHeader('Audition Score Sheet', 'Class ' + aud.cls) + '<table style="width:100%;border-collapse:collapse" border="1" cellpadding="6"><tr><th>Student</th><th>S-number</th><th>Words</th><th>Points</th></tr>' +
+        audRanked().map(s => '<tr><td>' + escH(s.name) + '</td><td>' + escH(s.sNumber) + '</td><td>' + s.words.map(w => escH(w.w) + (w.ok === true ? ' ✔' : w.ok === false ? ' ✘' : '')).join(', ') + '</td><td>' + audScore(s) + '</td></tr>').join('') + '</table>');
+    }
+    function audReset() { if (confirm('Start a new audition? Current scores will be cleared.')) { aud = null; try { sessionStorage.removeItem('ais_audition'); } catch (e) {} audSetup(); } }
+
+    
+function startAuditionTimer() {
       if (isTimerActive) return;
       isTimerActive = true;
 
@@ -3329,5 +3517,8 @@ h1{font-size:clamp(30px,6vw,78px);line-height:1.08;font-weight:900;letter-spacin
       }, 3500);
     }
   </script>
+<style>#audOverlay{display:none;position:fixed;inset:0;z-index:60;overflow:auto;background:#0c1626;color:#e2e8f0;padding:16px}#audBody{max-width:760px;margin:0 auto}#audBody button,#audBody select,#audBody input,#audBody textarea{font:inherit;margin:4px;padding:9px 14px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff}#audBody textarea{width:100%;margin:4px 0}#audBody .aud-go{background:#facc15;color:#0c1626;font-weight:800;border:0}#audBody .aud-yes{background:#047857}#audBody .aud-no{background:#be123c}.aud-top{display:flex;justify-content:space-between;align-items:center;font-size:20px}.aud-box{background:#14213a;border:1px solid #334155;border-radius:18px;padding:16px;margin:12px 0}.aud-box h3{font-weight:800;color:#facc15}.aud-box h2{font-size:28px;font-weight:800}.aud-mid{text-align:center}.aud-word{font-size:clamp(32px,9vw,64px);font-weight:900;overflow-wrap:anywhere}#audTime{font-size:96px;font-weight:900;color:#facc15}.aud-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}#audBody table{width:100%;border-collapse:collapse}#audBody td,#audBody th{border-bottom:1px solid #334155;padding:6px;text-align:left}</style>
+<style>#audOverlay :is(p,b,h2,label,td,th,small){color:#e2e8f0!important}#audOverlay :is(h3,.aud-word,.aud-top b){color:#facc15!important}#audOverlay{font-family:system-ui,sans-serif}#toast{z-index:70!important}</style>
+<div id="audOverlay"><div id="audBody"></div></div>
 </body>
 </html>
