@@ -1639,6 +1639,11 @@
             <p class="text-[11px] text-slate-400">Sets this password on every existing account and fills it in for new teachers, so the WhatsApp buttons work immediately.</p>
           </div>
 
+          <div class="flex flex-col sm:flex-row gap-2">
+            <button type="button" onclick="printLoginCards()" class="flex-1 px-4 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 text-xs font-bold border border-sky-500/30">Print login cards / Save as PDF</button>
+            <button type="button" onclick="imageLoginCards()" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-bold border border-emerald-500/30">Download login cards as image</button>
+          </div>
+
           <div id="teacherList" class="space-y-2"><p class="text-xs text-slate-400">Loading...</p></div>
 
           <!-- WhatsApp login card -->
@@ -2767,6 +2772,48 @@ function json_(obj) {
       lucide.createIcons();
       card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+    // ---------- Admin: printable teacher login cards ----------
+    function loginCardData() {
+      if (!isAdminUnlocked) return [];
+      const list = teachersCache.filter(t => t.active).map(t => ({
+        name: t.fullName || t.username, user: t.username,
+        pw: pwCacheGet(t.username) || sharedPassword(), classes: t.classes || '-' }));
+      if (!list.length) tmMsg('No active teacher accounts loaded. Tap Refresh and try again.', false);
+      return list;
+    }
+    function printLoginCards() {
+      const list = loginCardData(); if (!list.length) return;
+      const cards = list.map(c => '<div style="border:1.5px dashed #64748b;border-radius:10px;padding:12px;break-inside:avoid;font-size:12px;line-height:1.7;overflow-wrap:anywhere">' +
+        '<b style="font-size:14px">' + escH(c.name) + '</b><br>Username: <b>' + escH(c.user) + '</b><br>Password: <b>' + escH(c.pw) + '</b><br>Classes: ' + escH(c.classes) +
+        '<br><span style="font-size:10px">' + escH(SITE_URL) + '<br>Tap Register Final Team (Teacher). Keep this private.</span></div>').join('');
+      printHtml('Teacher Login Cards', reportHeader('Teacher Login Cards', list.length + ' accounts') + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + cards + '</div>');
+    }
+    function imageLoginCards() {
+      const list = loginCardData(); if (!list.length) return;
+      const W = 1200, H = 250, top = 130, c = document.createElement('canvas');
+      c.width = W; c.height = top + Math.ceil(list.length / 2) * H + 20;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = '#0c1626'; g.textAlign = 'center';
+      g.font = 'bold 34px Arial'; g.fillText('Al Rowad International School', W / 2, 55);
+      g.font = '24px Arial'; g.fillText('Spelling Bee - Teacher Login Cards', W / 2, 95);
+      g.textAlign = 'left';
+      list.forEach((t, i) => {
+        const x = 20 + (i % 2) * 590, y = top + Math.floor(i / 2) * H;
+        g.strokeStyle = '#64748b'; g.setLineDash([8, 6]); g.strokeRect(x, y, 570, H - 16);
+        const line = (text, dy, font) => { g.font = font; g.fillText(text, x + 20, y + dy, 530); };
+        line(t.name, 42, 'bold 28px Arial');
+        line('Username: ' + t.user, 82, '24px Arial');
+        line('Password: ' + t.pw, 118, '24px Arial');
+        line('Classes: ' + t.classes, 154, '22px Arial');
+        line(SITE_URL, 190, '16px Arial');
+        line('Tap Register Final Team (Teacher). Keep this private.', 216, '16px Arial');
+      });
+      const a = document.createElement('a');
+      a.href = c.toDataURL('image/png'); a.download = 'teacher-login-cards.png';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+
     // Passwords typed in this admin session are kept only for this browser tab (never saved to the sheet in readable form)
     function pwCacheGet(u) { try { return (JSON.parse(sessionStorage.getItem('ais_pw_cache') || '{}'))[String(u).toLowerCase()] || ''; } catch (e) { return ''; } }
     function pwCacheSet(u, pw) {
