@@ -336,6 +336,7 @@
       .app-shell > main { max-width:none; margin:0; min-width:0; flex:1; }
     }
   </style>
+<style>#deadlineBanner div{color:#450a0a!important}</style>
 </head>
 
 <body class="min-h-screen flex flex-col antialiased selection:bg-gold-500 selection:text-navy-950">
@@ -812,6 +813,10 @@
         <!-- Teacher Form (Shown when unlocked) -->
         <div id="teacherUnlockedState" class="hidden bg-navy-900 rounded-3xl p-6 sm:p-8 border border-gold-500/30 shadow-2xl">
           
+          <div role="note" id="deadlineBanner" style="margin-bottom:20px;padding:18px 20px;border-radius:16px;background:#fde047;border:4px solid #b91c1c;color:#450a0a;text-align:center">
+                <div style="font-size:clamp(28px,6vw,44px);font-weight:900;line-height:1.15">⏰ DEADLINE: 21 January 2027</div>
+                <div style="font-size:clamp(15px,3vw,20px);font-weight:700;margin-top:6px">Final list of teams for each grade is due to the organizer, Mr. Amro Husnain.</div>
+              </div>
           <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-6 mb-6 border-b border-slate-800 gap-4">
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-full text-xs font-bold mb-2">
@@ -821,7 +826,7 @@
               <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
                 Register the 3 audition-winning students representing your class section.
               </p>
-              <p class="text-xs font-bold text-amber-500 mt-1">⏰ Final list of teams for each grade is due to the organizer, Mr. Amro Husnain, by January 21, 2027.</p>
+              
             </div>
 
             <button type="button" onclick="openAudition()" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy-950 text-xs font-extrabold">🎤 Run Class Audition</button>
@@ -1619,6 +1624,22 @@
           </div>
         </div>
 
+        <div class="p-4 rounded-2xl bg-navy-950 border border-slate-800 space-y-3">
+          <span class="text-xs font-bold text-gold-400">🔒 Registration Lock</span>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+            <b class="w-32">Student auditions</b>
+            <label>Closes after <input type="date" id="auditionsDate" class="px-2 py-1.5 rounded-lg bg-navy-900 border border-slate-700 text-white"></label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="auditionsNow"> Closed now</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-300">
+            <b class="w-32">Final teams</b>
+            <label>Closes after <input type="date" id="teamsDate" class="px-2 py-1.5 rounded-lg bg-navy-900 border border-slate-700 text-white"></label>
+            <label class="flex items-center gap-1.5"><input type="checkbox" id="teamsNow"> Closed now</label>
+          </div>
+          <button type="button" onclick="saveLocks(this)" class="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-bold border border-rose-500/30">Save lock settings</button>
+          <p id="lockMsg" class="text-[11px] text-slate-400"></p>
+        </div>
+
         <!-- Teacher Accounts Manager -->
         <div id="teacherAccountsPanel" class="p-4 rounded-2xl bg-navy-950 border border-slate-800 space-y-4">
           <div class="flex items-center justify-between gap-2">
@@ -1758,6 +1779,10 @@ function doPost(e) {
       if (action === "LIST_ALL_FINAL_TEAMS") {
         return json_({ status: "success", teams: finalTeamsFor_(ss, null) });
       }
+      if (action === "SET_LOCKS") {
+        PropertiesService.getScriptProperties().setProperty("REG_LOCKS", JSON.stringify(data.locks || {}));
+        return json_({ status: "success", locks: lockState_() });
+      }
       if (action === "LIST_TEACHERS") {
         return json_({ status: "success", teachers: listTeachers_(ss) });
       }
@@ -1768,6 +1793,11 @@ function doPost(e) {
         return json_(deleteTeacher_(ss, data.username));
       }
       return json_({ status: "error", message: "Unknown admin action" });
+    }
+
+    // ---------- Public: is registration open? ----------
+    if (data.type === "REG_STATUS") {
+      return json_({ status: "success", locks: lockState_() });
     }
 
     // ---------- Teacher login check ----------
@@ -1790,6 +1820,7 @@ function doPost(e) {
 
     // ---------- Student audition (public) ----------
     if (data.type === "STUDENT_AUDITION") {
+      if (lockState_().auditionsClosed) return json_({ status: "closed", message: "Audition registration is closed." });
       let sheet = ss.getSheetByName("Audition_Registrations");
       if (!sheet) {
         sheet = ss.insertSheet("Audition_Registrations");
@@ -1803,6 +1834,7 @@ function doPost(e) {
     // ---------- Teacher final team (needs a valid teacher account) ----------
     if (data.type === "TEACHER_FINAL_TEAM") {
       authTeacher_(ss, data.username, data.password);
+      if (lockState_().teamsClosed) return json_({ status: "closed", message: "Final team registration is closed." });
 
       let sheet = ss.getSheetByName("Final_Teams");
       if (!sheet) {
@@ -2078,6 +2110,19 @@ function requireAdmin_(data) {
   cache.remove("fail_admin");
 }
 
+// Closed when the admin ticks "Closed now", or after the closing date (Riyadh time)
+function lockState_() {
+  const saved = JSON.parse(PropertiesService.getScriptProperties().getProperty("REG_LOCKS") || "{}");
+  const today = Utilities.formatDate(new Date(), "Asia/Riyadh", "yyyy-MM-dd");
+  const shut = function (now, date) { return !!now || (!!date &amp;&amp; today &gt; date); };
+  return {
+    auditionsNow: !!saved.auditionsNow, auditionsDate: saved.auditionsDate || "",
+    teamsNow: !!saved.teamsNow, teamsDate: saved.teamsDate || "",
+    auditionsClosed: shut(saved.auditionsNow, saved.auditionsDate),
+    teamsClosed: shut(saved.teamsNow, saved.teamsDate)
+  };
+}
+
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
@@ -2130,6 +2175,7 @@ function json_(obj) {
     let isTimerActive = false;
 
     window.onload = function() {
+      loadLocks();
       initTheme();
       lucide.createIcons();
       buildClassGrid();
@@ -2617,6 +2663,30 @@ function json_(obj) {
     }
 
     // Submission: Student Audition Form (uses permanent URL)
+    // ---------- Registration lock ----------
+    function showLocks(l) {
+      ['auditions', 'teams'].forEach(k => { document.getElementById(k + 'Date').value = l[k + 'Date']; document.getElementById(k + 'Now').checked = l[k + 'Now']; });
+      document.getElementById('lockMsg').textContent = 'Auditions: ' + (l.auditionsClosed ? 'CLOSED' : 'open') + ' • Final teams: ' + (l.teamsClosed ? 'CLOSED' : 'open');
+      const btn = document.getElementById('studentSubmitBtn');
+      btn.disabled = l.auditionsClosed;
+      btn.style.opacity = l.auditionsClosed ? '0.5' : '';
+      btn.querySelector('span').textContent = l.auditionsClosed ? 'Registration Closed' : 'Register for Audition';
+    }
+    async function loadLocks() {
+      try { const r = await apiCall({ type: 'REG_STATUS' }); if (r.locks) showLocks(r.locks); } catch (e) { console.warn(e); }
+    }
+    async function saveLocks(btn) {
+      const val = id => document.getElementById(id);
+      const locks = { auditionsDate: val('auditionsDate').value, auditionsNow: val('auditionsNow').checked, teamsDate: val('teamsDate').value, teamsNow: val('teamsNow').checked };
+      setBusy(btn, true, 'Saving...');
+      try {
+        const r = await apiCall({ type: 'ADMIN_ACTION', action: 'SET_LOCKS', passcode: adminPass, locks });
+        if (r.status === 'success' && r.locks) { showLocks(r.locks); showToast('Saved', 'Registration settings updated.', '🔒'); }
+        else val('lockMsg').textContent = 'Not saved. Deploy the new Code.gs first.';
+      } catch (e) { val('lockMsg').textContent = BACKEND_ERR; }
+      setBusy(btn, false);
+    }
+
     async function handleStudentFormSubmit(e) {
       e.preventDefault();
       
@@ -2639,12 +2709,11 @@ function json_(obj) {
       btn.innerHTML = `<span>Saving...</span>`;
 
       try {
-        await fetch(PERMANENT_WEB_APP_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        const r = await apiCall(payload);
+        if (r.status !== 'success') {
+          showToast('Not Registered', r.message || 'The server rejected this registration.', '🔒');
+          return;
+        }
 
         // Cache locally
         const cached = JSON.parse(localStorage.getItem('ais_student_auditions') || '[]');
@@ -2657,11 +2726,12 @@ function json_(obj) {
 
       } catch (err) {
         console.error(err);
-        showToast('Registration Saved', 'Saved locally and queued for sheet sync.', 'ℹ️');
+        showToast('Not Registered', 'Could not reach the server. Please try again.', '⚠️');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i data-lucide="send" class="w-4 h-4 text-navy-900"></i><span>Register for Audition</span>`;
         lucide.createIcons();
+        loadLocks();
       }
     }
 
