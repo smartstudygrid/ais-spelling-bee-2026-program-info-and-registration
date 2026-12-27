@@ -2426,7 +2426,7 @@ function json_(obj) {
         });
         if (r.status === 'success') {
           const wasEdit = !!tmEditing;
-          if (password) { pwCacheSet(username, password); showShareCard({ fullName, username, password }); }
+          if (password) { pwCacheSet(username, password); }
           cancelTeacherEdit();
           await loadTeachers();
           tmMsg(wasEdit ? 'Teacher updated.' : 'Teacher added.', true);
@@ -2766,14 +2766,6 @@ function json_(obj) {
         '— English Department 🇸🇦'
       ].join('\n');
     }
-    function showShareCard(c) {
-      shareMsg = buildShareMessage(c);
-      document.getElementById('sharePreview').textContent = shareMsg;
-      const card = document.getElementById('shareCard');
-      card.classList.remove('hidden');
-      lucide.createIcons();
-      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
     // ---------- Admin: printable teacher login cards ----------
     function loginCardData() {
       if (!isAdminUnlocked) return [];
@@ -2882,14 +2874,14 @@ function json_(obj) {
       btn.disabled = false; btn.innerText = 'Apply to all teachers';
       await loadTeachers();
       prefillShared();
-      tmMsg(ok + ' account(s) updated' + (fail ? ', ' + fail + ' failed.' : '.') + ' Use the 💬 WhatsApp button on each teacher.', !fail);
+      tmMsg(ok + ' account(s) updated' + (fail ? ', ' + fail + ' failed.' : '.') + ' Use the 💬 WhatsApp button to copy each message.', !fail);
     }
     function shareTeacher(t) {
       // A password set for this teacher in this tab wins; otherwise use the shared one
       const password = t.password || pwCacheGet(t.username);
       if (!password) { tmMsg('No password in the sheet for ' + t.username + '. Set one first.', false); return; }
-      showShareCard({ fullName: t.fullName, username: t.username, password });
-      copyShareMessage();
+      shareMsg = buildShareMessage({ fullName: t.fullName, username: t.username, password });
+      copyShareMessage(t.fullName || t.username);
     }
     function shareFromForm() {
       const username = document.getElementById('tmUsername').value.trim();
@@ -2898,12 +2890,12 @@ function json_(obj) {
       const password = document.getElementById('tmPassword').value.trim() || (saved && saved.password) || pwCacheGet(username);
       if (!username || !password) { tmMsg('Enter the username and password first, then tap WhatsApp Message.', false); return; }
       tmMsg('');
-      showShareCard({ fullName, username, password });
-      copyShareMessage();
+      shareMsg = buildShareMessage({ fullName, username, password });
+      copyShareMessage(fullName || username);
     }
-    function copyShareMessage() {
+    function copyShareMessage(name) {
       if (!shareMsg) return;
-      const done = () => showToast('Copied!', 'Paste it into WhatsApp now.', '📋');
+      const done = () => showToast('Copied for ' + name, 'Paste it into WhatsApp.', '📋');
       if (navigator.clipboard && window.isSecureContext) {
         navigator.clipboard.writeText(shareMsg).then(done).catch(() => fallbackCopy(shareMsg, done));
       } else { fallbackCopy(shareMsg, done); }
